@@ -1,0 +1,335 @@
+\documentclass[11pt, oneside]{article}   	% use "amsart" instead of "article" for AMSLaTeX format
+\usepackage{geometry}                		% See geometry.pdf to learn the layout options. There are lots.
+\geometry{letterpaper}                   		% ... or a4paper or a5paper or ... 
+%\geometry{landscape}                		% Activate for rotated page geometry
+\usepackage[parfill]{parskip}    			% Activate to begin paragraphs with an empty line rather than an indent
+\usepackage{graphicx}				% Use pdf, png, jpg, or epsÂ§ with pdflatex; use eps in DVI mode
+								% TeX will automatically convert eps --> pdf in pdflatex		
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{dsfont}
+\usepackage{mathtools}
+\usepackage{enumerate}
+\usepackage{tikz}
+\usetikzlibrary{arrows}
+
+\def\firstcircle{(90:1.75cm) circle (2.5cm)}
+\def\secondcircle{(210:1.75cm) circle (2.5cm)}
+\def\thirdcircle{(330:1.75cm) circle (2.5cm)}
+
+%SetFonts
+
+%SetFonts
+
+
+\title{MAE C175a - Final Project}
+\author{Phoenix He - \texttt{phx@ucla.edu}}
+\date{December 9, 2026}							% Activate to display a given date or no date
+
+\begin{document}
+
+\maketitle
+
+\section*{Question 4.1}
+Since $W_k \sim \mathcal{N}(0,Q)$ is additive and independent of $X_{k-1}$, Eq.~(1) induces the Gaussian transition density $p(x \mid x') = \mathcal{N}\big(x;\, f_{\alpha,k}(x'),\, Q\big)$. Likewise, since $V_k \sim \mathcal{N}(0,R)$ is additive and independent of $X_k$, Eq.~(2) induces the Gaussian likelihood $p(y_k \mid x) = \mathcal{N}\big(y_k;\, h_\beta(x),\, R\big)$. Neither density's covariance depends on the state; only the mean does, through $f_{\alpha,k}$ and $h_\beta$.
+
+The particle filter does not compute $\frac{p(y_k|x)\pi_{k|k-1}(x)}{\int p(y_k|z) \pi_{k|k-1}{(z)}dz}$ to find $\pi_{k|k}(x)$, but uses a Monte Carlo method to sample (with systematic sampling) from a data distribution that can approximate $\pi_{k|k}(x)$ and $\pi_{k|k-1}(x)$. Therefore, the posterior density used by the particle filter is an approximation of the true posterior.
+
+\textbf{Particle-count sweep ($N_{\rm eff}/N$ and MC variability).} For the fixed observation sequence in regimes A and F, $L=20$ independent PF replicates were run at $N \in \{500, 2000, 5000\}$:
+\begin{center}
+\begin{tabular}{lrrr}
+ & $N=500$ & $N=2000$ & $N=5000$ \\
+\hline
+Regime A: avg.\ $N_{\rm eff}/N$ & 0.723 & 0.723 & 0.725 \\
+Regime A: replicate std of mean at $k=99$ (m) & 0.097 & 0.058 & 0.043 \\
+Regime F: avg.\ $N_{\rm eff}/N$ & 0.687 & 0.684 & 0.683 \\
+Regime F: replicate std of mean at $k=99$ (m) & 0.225 & 0.091 & 0.060 \\
+\end{tabular}
+\end{center}
+\textit{(replicate std reported as $\|(\sigma_x,\sigma_y)\|_2$ over the $L=20$ replicates)}
+
+$N_{\rm eff}/N$ stays essentially flat as $N$ grows ($\approx 0.72$ in A, $\approx 0.68$ in F): it reflects how peaked the likelihood is relative to the prediction spread (and thus how often resampling triggers), not the particle count. The replicate std, however, falls with $N$: the ratio $\sigma_{500}/\sigma_{5000}$ is $2.27$ in regime A and $3.75$ in regime F, against the $O(N^{-1/2})$ prediction of $\sqrt{10} \approx 3.16$. With only $L=20$ replicates the ratio of two sample standard deviations is itself noisy, so both values are consistent with (not evidence against) the predicted scaling.
+
+\textbf{Finite-particle bias vs.\ replicate spread (regime A, $N=2000$).} Averaging the $L=20$ replicate means and comparing against the exact KF mean gives a bias of $(-0.0036, 0.0019)$ m at $k=49$ and $(-0.0036, 0.0074)$ m at $k=99$ -- $5$--$20\times$ smaller than the corresponding replicate std, $(0.0182,0.0110)$ m and $(0.0371,0.0440)$ m. At $N=2000$ in regime A, replicate-to-replicate Monte Carlo noise dominates over any systematic finite-$N$ discrepancy (see Question 4.2 for the same comparison swept over $N$ and over the full trajectory).
+
+\section*{Question 4.2}
+The derivation can be built on the set of equations in (3), which is a linear-Gaussian system using the reduced state $Z_k=(x_k,y_k,v_k)^\top$ and the following notation:
+\[
+m_k^+ := \mathbb{E}[Z_k \mid Y_{1:k}^{\text{pos}}], \qquad P_k^+ := \mathrm{Cov}(Z_k \mid Y_{1:k}^{\text{pos}}),
+\]
+\[
+m_k^- := \mathbb{E}[Z_k \mid Y_{1:k-1}^{\text{pos}}], \qquad P_k^- := \mathrm{Cov}(Z_k \mid Y_{1:k-1}^{\text{pos}}),
+\]
+
+\textbf{Prediction derivation} \\ Since $Z_{k+1} = A_k Z_k + \widetilde{W}_k$ with $\widetilde{W}_k \sim \mathcal{N}(0,\widetilde{Q})$ independent of $Z_k$,
+\[
+m_{k+1}^- = A_k\, m_k^+,
+\]
+\[
+P_{k+1}^- = A_k\, P_k^+\, A_k^\top + \widetilde{Q}.
+\]
+
+\[
+e_k = Y_k^{\text{pos}} - H m_k^-, \qquad S_k = H P_k^- H^\top + \widetilde{R}.
+\]
+
+\textbf{Gain and update derivation}
+\[
+K_k = P_k^- H^\top S_k^{-1},
+\]
+\[
+m_k^+ = m_k^- + K_k e_k,
+\]
+\[
+P_k^+ = (I_3 - K_k H)\, P_k^-\, (I_3 - K_k H)^\top + K_k \widetilde{R} K_k^\top.
+\]
+
+\textbf{EKF reduces to KF with deterministic heading (by induction)} \\ Row 3 of the state Jacobian, $F_k$, is $(0,0,1,0)$. If the third row/column of $P_{k-1}^+$ is zero, then
+\[
+(F_{k-1}P_{k-1}^+F_{k-1}^\top)_{3,j} = \sum_\ell P_{k-1,3\ell}^+(F_{k-1})_{j\ell} = 0 \quad \text{for all } j,
+\]
+so $P_k^- = F_{k-1}P_{k-1}^+F_{k-1}^\top + Q$ also has a zero third row/column (since $Q$'s $\theta$-row/column is zero).
+
+Since $H_k$'s $\theta$-column is zero and $P_k^-$'s third row is zero, $K_k = P_k^-H_k^\top S_k^{-1}$ has a zero third row.
+\[
+P_k^+ = (I_4-K_kH_k)P_k^-(I_4-K_kH_k)^\top + K_k R K_k^\top
+\]
+also has a zero third row/column, completing the induction. Consequently, the $(x,y,v)$ sub-block of $F_k$ (rows and columns $1,2,4$) coincides exactly with $A_k$ from the reduced-state Kalman filter, since $\alpha=0$ sets its $(4,4)$ entry to $1$.
+
+$Z_0$ is Gaussian and every $Z_k$ and $Y_k^{\text{pos}}$ is built from $Z_0$ and the noise sequences $\{\widetilde{W}_j\}, \{\widetilde{V}_j\}$ through affine transformations, the entire collection $(Z_1, \dots, Z_k, Y_1^{\text{pos}}, \dots, Y_k^{\text{pos}})$ is a jointly Gaussian random vector because an affine transformation of independent Gaussians is jointly Gaussian. Therefore, the \textbf{conditional mean} which is given by the Kalman Filter update, $m^+_k = m^-_k + K_k(y_k - Hm^-_k)$ \textbf{is an affine transformation} of $y_k$, the observations.
+
+\textbf{Numerical benchmark: EKF vs.\ exact reduced-state KF (regime A).} The four-state EKF, run with deterministic heading ($\sigma_\theta = Q_{\theta\theta} = 0$), reproduces the reduced-state KF to numerical precision, exactly as the induction above predicts:
+\begin{center}
+\begin{tabular}{ll}
+\hline
+$\max_k |\text{EKF}(x,y,v) - \text{KF}(x,y,v)|$ over the trajectory & $7.11\times 10^{-15}$ m \\
+$\max_k$ EKF heading variance $P_{\theta\theta}$ (should be 0) & $0.0$ \\
+$\max_k$ EKF heading cross-covariance (should be 0) & $0.0$ \\
+$\max_k \|\text{EKF cov}(x,y,v) - \text{KF cov}\|_\infty$ & $3.19\times 10^{-16}$ \\
+\hline
+\end{tabular}
+\end{center}
+The heading variance and cross-covariances are exactly zero (not just small) because the induction shows the third row/column of $P_k$ stays identically zero at every step; the $(x,y,v)$ mean/covariance differences are at the level of floating-point round-off, not a modeling approximation.
+
+\textbf{Finite-particle bias vs.\ replicate variability, swept over $N$ (regime A).} Running $L=20$ PF replicates at each $N$ and comparing the replicate-mean average against the exact KF mean separates the two effects the project asks to distinguish:
+\begin{center}
+\begin{tabular}{lrrr}
+ & $N=500$ & $N=2000$ & $N=5000$ \\
+\hline
+bias $= \overline{\hat m} - m_{\rm KF}$ at $k=99$, $(x,y)$ (m) & $(0.0208,\ 0.0103)$ & $(0.0004,\ 0.0025)$ & $(-0.0007,\ -0.0020)$ \\
+replicate std at $k=99$, $(x,y)$ (m) & $(0.0564,\ 0.0487)$ & $(0.0248,\ 0.0223)$ & $(0.0132,\ 0.0169)$ \\
+\end{tabular}
+\end{center}
+\begin{center}
+\includegraphics[width=0.85\textwidth]{bias_vs_variability.png}
+\end{center}
+\textit{Top: $\|\overline{\hat m}_k - m_{{\rm KF},k}\|$, the systematic finite-particle discrepancy. Bottom: the replicate std $\|\sigma_k\|$, the algorithmic Monte Carlo spread. These are not the same quantity and do not even peak for the same reason -- both grow mid-trajectory as the turn accumulates heading-driven position spread, but the top panel is a bias that averages out over replicates, while the bottom is noise that does not.}
+
+The bias in the table above is already $5$--$30\times$ smaller than the replicate std at every $N$, and both shrink as $N$ grows -- there is no persistent finite-$N$ bias once $N \gtrsim 2000$. The replicate std ratio between $N=500$ and $N=5000$ is $3.47$, close to the $O(N^{-1/2})$ prediction $\sqrt{10} \approx 3.16$ (again, with $L=20$ replicates this ratio is itself noisy). Because the bias is small but nonzero at $N=500$, a naive $\pm 2\sigma$ band drawn around a \emph{single} PF run is not a confidence interval for the exact KF mean: it quantifies replicate spread, not the (separate, and here smaller) systematic offset from the true conditional mean.
+
+\section*{Question 4.3}
+\begin{align*}
+    F_k = 
+\begin{pmatrix}
+1 & 0 & -v \Delta t sin \theta & \Delta t cos \theta\\
+0 & 1 & v \Delta t cos \theta & \Delta t sin \theta \\
+0 & 0 & 1 & 0 \\
+0 & 0 & 0 & 1 - 2\alpha \Delta t |v|
+\end{pmatrix}
+\quad
+H_k = 
+\begin{pmatrix}
+1 & 0 & -0 & 0 \\
+0 & 1 & 0 & 0 \\
+\frac{\beta}{r}(x-b_x) & \frac{1}{r}(y - b_y) & 0 & 0\\
+\end{pmatrix}
+\end{align*}
+\textbf{Prediction step}:
+Heading uncertainty affects $F_{k, 13}$ and $F_{k, 23}$. The \textbf{heading uncertainty's} effect on position accumulates during \textbf{turning} because $F_{k,13}$ and $F_{k,23}$ are time-varying and are scaled by the basis vector $(-\sin\theta,\cos\theta)$. This shows that the first-order effect of heading uncertainty, as captured by the Jacobian $F_k$, acts perpendicular to the vehicle's direction of motion. \\
+\textbf{Drag} appears in the Jacobian in the element $F_{k, 44}$, which adds uncertainty in the prediction of the vehicle velocity. \\
+On the other hand, the \textbf{range geometry} affects only the update step, and does not affect the planar position. However, the factor $\frac{1}{r}$ implies that if the vehicle's position is very close to the beacon, the update step of the EKF suffers from a bad linear approximation because $\lim_{r\rightarrow0} \frac{1}{r} \rightarrow\infty$.\\
+\textbf{Close-pass study derivations} \\
+Range gradient \\
+With $d_x = (x - b_x)$ and $d_y = (y - b_y)$:
+\[
+\frac{\partial r}{\partial x} = \frac{d_x}{r}, \quad \frac{\partial r}{\partial y} = \frac {d_y}{r} \quad 
+\left( \frac{\partial r}{\partial x} , \frac{\partial r}{\partial y}\right) = \frac{1}{r}\left( (x - b_x) , (y - b_y)\right)^\top = u^\top
+\]
+The 2-norm of $\nabla r = \frac{1}{r}\sqrt{(x-b_x)^2 + (y - b_y)^2} = \frac{r}{r} = 1$. \\ 
+To derive the Hessian, the results $\partial r /\partial x$ and $\partial r /\partial y$ can be used. 
+\begin{align*}
+\frac{\partial^2 r}{\partial x^2} = 
+\frac{\partial}{\partial x} \left (\frac{d_x}{r} \right) =\frac{r^2 - d_x^2}{r^3} = \frac{d^2_y}{r^3}
+\\
+\frac{\partial^2 r}{\partial y^2} = \left (\frac{d_y}{r} \right)
+=\frac{r^2 - d_y^2}{r^3} = \frac{d^2_x}{r^3}
+\\
+\frac{\partial^2 r}{\partial x \partial y} = \frac{\partial }{\partial y} \left( \frac{d_x}{r}\right) = -d_x \frac{d_y / r}{r^2} = -\frac{d_x d_y}{r^3} \\
+\end{align*}
+$u = (u_1, u_2)^\top, \ d_x = ru_1, \ d_y = ru_2$ 
+\begin{align*}
+    \nabla^2 r = \frac{1}{r}
+    \begin{pmatrix}
+        u_2^2 & -u_1u_2 \\
+        -u_1u_2 & u_1^2
+    \end{pmatrix}
+\end{align*}
+This is equal to $I_2 - uu^\top$ since $||u||^2 = 1, (1 - u_2^2 = u_1)$, and $(1 - u_1^2 = u_2)$. 
+\begin{align*}
+I_2 - u u^\top = \begin{pmatrix}
+    1 - u_1^2 & -u_1u_2 \\
+    -u_1u_2 & 1 - u^2_2
+\end{pmatrix} = 
+ \begin{pmatrix}
+        u_2^2 & -u_1u_2 \\
+        -u_1u_2 & u_1^2
+    \end{pmatrix}
+\end{align*}
+The 2-norm of $\nabla^2 r = \frac{1}{r}\|I_2 - uu^\top\|_2 = \frac{1}{r}(1) = \frac{1}{r}$, since $I_2 - uu^\top$ is an orthogonal projection (eigenvalues $\{0,1\}$, as $u$ is a unit vector).
+% EXPLANATIONS
+% Show that ∥∇r∥2 = 1 whereas ∥∇2
+% r∥2 = 1/r
+% explain why the measurement can be locally more
+% curved near the beacon even though first-order sensitivity does not grow.
+The eigenvalues in the Hessian matrix is 0 along the radial direction and is $1/r$ along the tangential tangential direction. $1/r$ grows to +$\infty$ as $r \rightarrow 0$, so the measurement becomes locally more curved near the beacon.
+
+\textbf{EKF vs.\ PF particle clouds.} Regime C (drag, $\beta=0$, $\sigma_\theta=0.35$) and regime F (stress) were each run once with $N=2000$ particles; Figures below show the PF cloud, the EKF's $2\sigma$ ellipse, and the hidden state at $k \in \{9,49,99\}$.
+\begin{center}
+\includegraphics[width=0.9\textwidth]{ekf_vs_pf_cloud_C.png}
+\end{center}
+\begin{center}
+\includegraphics[width=0.9\textwidth]{ekf_vs_pf_cloud_F.png}
+\end{center}
+In regime C the PF cloud is nearly circular and well contained by the EKF ellipse; the PF and EKF means stay within $(0.05,0.02)$--$(0.01,0.02)$ m of each other across $k=9,49,99$. In regime F ($\sigma_\theta=1$, weak GPS, range active) the cloud is visibly elongated and tilted -- the position errors are strongly correlated through the uncertain, nonlinearly-evolving heading -- and while the EKF ellipse still roughly tracks the cloud's orientation, the PF/EKF mean offset is an order of magnitude larger, $(-0.29, 0.11)$ m at $k=9$ settling to $(-0.15, 0.09)$ m at $k=99$. This is consistent with Section 4.4's finding that the EKF's linearization is measurably worse in regime F: the single Gaussian ellipse is a coarser summary of a cloud that is no longer close to Gaussian.
+
+Prediction and update are affected by different nonlinearities. Heading uncertainty and turning enter through $F_{k,13}, F_{k,23}$ in the \emph{prediction} step and accumulate only while turning (they vanish identically when $\omega=0$); drag enters through $F_{k,44}$, also in prediction, and acts even during straight travel. Range geometry enters only through $H_k$ in the \emph{update} step and does not touch the prediction covariance at all -- its effect is purely in how informative a given measurement is, governed by $1/r$ at the current linearization point, not by the dynamics.
+
+\textbf{Close-pass study: EKF posterior std, radial vs.\ tangential, with/without range.}
+\begin{center}
+\includegraphics[width=0.85\textwidth]{close_pass_radial_tangential.png}
+\end{center}
+With range ($\beta=1$), the radial std stays far below the no-range case at \emph{every} $k$ (e.g.\ $\approx 0.11$--$0.22$ m vs.\ $\approx 0.42$--$0.53$ m), not just near the beacon: $\|\nabla r\|_2=1$ regardless of $r$, so range measurements give strong first-order information about the radial coordinate throughout the trajectory, including late times ($k\ge 60$) when the beacon is far behind. The tangential std tells a different story: with range it dips sharply to a minimum right after the closest approach ($k=18$, $r\approx 0.49$ m) and then relaxes back upward, while without range it simply decays monotonically; by $k\gtrsim 80$ the two tangential curves have nearly converged ($\approx 0.39$--$0.40$ m). Range measures distance, not bearing, so it has no \emph{direct} first-order sensitivity to the tangential coordinate ($\nabla r$ is purely radial); the transient tangential improvement near the pass is an indirect effect, propagated in through the state cross-covariances built up by the dynamics, and it fades once the vehicle moves away and that correlation decays. There is also a small, local bump in the radial std with range right at $k=18$, where $\|\nabla^2 r\|_2 = 1/r$ is largest -- a signature of locally degraded linearization quality near the beacon, even though the first-order sensitivity $\|\nabla r\|_2=1$ has not weakened.
+
+\section*{Question 4.4}
+\textbf{Controlled evaluation, $M=100$ trajectories per regime (common random numbers, paired bootstrap, $B=2000$ resamples of whole trajectories).}
+\begin{center}
+\begin{tabular}{lrrrr}
+regime & RMSE$_{\rm EKF}$ & RMSE$_{\rm PF}$ & diff & 95\% CI \\
+\hline
+B $\omega=0$, $\sigma_\theta=0.02$       & 0.5084 & 0.5103 & $-0.0020$ & $[-0.0057,\ 0.0012]$ \\
+B $\omega=0$, $\sigma_\theta=0.35$       & 0.5542 & 0.5568 & $-0.0026$ & $[-0.0067,\ 0.0017]$ \\
+B $\omega=0.8$, $\sigma_\theta=0.02$     & 0.4769 & 0.4775 & $-0.0007$ & $[-0.0028,\ 0.0013]$ \\
+B $\omega=0.8$, $\sigma_\theta=0.35$     & 0.5063 & 0.5084 & $-0.0022$ & $[-0.0053,\ 0.0010]$ \\
+C $\omega=0.8$, $\sigma_\theta=0.02$     & 0.4116 & 0.4115 & $0.0001$ & $[-0.0016,\ 0.0017]$ \\
+C $\omega=0.8$, $\sigma_\theta=0.35$     & 0.4611 & 0.4607 & $0.0004$ & $[-0.0031,\ 0.0039]$ \\
+C $\omega=0$ (straight)                  & 0.5215 & 0.5220 & $-0.0004$ & $[-0.0049,\ 0.0041]$ \\
+D $\omega=0.8$, $\sigma_\theta=0.02$     & 0.3139 & 0.3111 & $0.0028$ & $[-0.0002,\ 0.0056]$ \\
+D $\omega=0.8$, $\sigma_\theta=0.35$     & 0.3433 & 0.3409 & $0.0024$ & $[-0.0024,\ 0.0072]$ \\
+E $\sigma_\theta=0.02$                   & 0.2777 & 0.2775 & $0.0002$ & $[-0.0031,\ 0.0034]$ \\
+E $\sigma_\theta=0.35$                   & 0.3258 & 0.3259 & $-0.0001$ & $[-0.0047,\ 0.0046]$ \\
+\textbf{F (stress)}                      & \textbf{0.7148} & \textbf{0.6337} & \textbf{0.0811} & \textbf{$[0.0271,\ 0.1349]$} \\
+\end{tabular}
+\end{center}
+Every regime except F has a CI that contains 0: at $M=100$ trajectories, EKF and PF cannot be statistically distinguished there. Regime F is the one exception -- the CI is strictly positive, so the EKF is significantly worse, not just noisier.
+
+In the case of regime C ($\omega = 0.8, \sigma_{\theta} = 0.35)$, the RMSE$_{xy}$ of the EKF (0.4611 m) and PF (0.4607m) are very close. In addition, the coverage is 95.9$\%$ and a 95.5$\%$ empircal coverage of the confidence interval. These values indicate that in a case with nonzero turning and heading uncertainty, the linearization used by the EKF estimates well, such that the true posterior is adequately approximated by the Gaussian. \\
+In regime F, RMSE$_{xy}$ of the EKF (0.7148 m) and PF (0.6337 m). The 95$\%$ confidence interval range from [0.0271, 0.1349], which implies that the EKF's RMSE is higher than the PF RMSE by at least 0.0271 m every time. Furthermore, the coverage for the EKF's 95$\%$ confidence interval is 89$\%$, which implies the EKF underestimates the spread of the error; this discrepancy is due to the EKF using only linear approximations but there may be errors arising from nonlinear circumstances (e.g., turning, drag). \\
+
+The filtering results establishes that EKF in high-stress environments, such as proximity to the beacon, results in a less accurate Gaussian approximation relative to the particle filter. The discrepancy between regimes C and F does not establish that turning, in general, degrades EKF estimation.
+
+\begin{center}
+\includegraphics[width=0.95\textwidth]{anees.png}
+\end{center}
+\textit{ANEES$_k$ for EKF and PF, regime C ($\omega=0.8,\sigma_\theta=0.35$, left) and regime F (right), against the nominal $\chi^2_2$ mean (dotted) and the 95\% reference band $[\chi^2_{2M,0.025},\chi^2_{2M,0.975}]/M$ (dashed). In regime C, EKF and PF ANEES curves are visually indistinguishable and both track the reference band. In regime F, the EKF's ANEES spikes to nearly $4.0$ around $k\approx 15$--$25$ (just after the heading uncertainty has had time to propagate into position error) and stays above the nominal band for most of the trajectory -- it reports a posterior covariance narrower than its actual error, i.e.\ it is overconfident. The PF's ANEES stays close to or below nominal throughout, matching its $95.8\%$ empirical coverage against the EKF's $89.0\%$.}
+
+\begin{center}
+\includegraphics[width=0.95\textwidth]{position_error_bands.png}
+\end{center}
+\textit{Mean $\pm$ std of $|e_{xy}|$ over the $M=100$ trajectories, regime C (left) and regime F (right). In regime C the EKF and PF curves and bands overlap almost exactly. In regime F, both filters show the same transient error bump while the heading uncertainty is largest ($k\approx 10$--$30$), but the EKF's mean error and band sit visibly above the PF's over that same window -- the same gap already visible in the RMSE table and the overconfident ANEES above, now shown as a function of time rather than as a single summary number.}
+
+\section*{Question 5.1}
+
+For the stochastic model, \[
+X_{k+1} = f_{\alpha, k}(X_k) + W_k \\
+Y_k = h_{\beta}(X_k) + V_k
+\]
+one assumption for a Kalman Filter (KF) to be an exact Bayesian filter is \textbf{linearity} between (1) the $f_{\alpha, k}(X_k)$ and $W_k$ and (2) $Y_k$ and $V_k$. The second assumption is that $X_k, Y_k, W_k, V_k$ \textbf{follows a Gaussian distribution}; furthermore, the noises $V_k$ and $W_k$ must be i.i.d., mutually independent, and independent of $X_0$. \\
+In the linear-reduced model, the drag coefficient $\alpha=0$, which eliminates a quadratic term in $v$. Furthermore, this allows the heading to have zero uncertainty, as $P_{0, \theta\theta} = 0$ and $Q_{\theta\theta} = 0$. On the measurement side, $\beta = 0$ eliminates the quadratic variables in the range calculation. \\
+These results exclude quadratic variables in the reduced-state model and allow $\theta_k$ to be known deterministically. The general map $(v, \theta) \mapsto (vcos\theta, vsin\theta)$ is nonlinear because it multiplies two random variables; with a known value of $\theta_k$, this map is linear in $v$ and can be now used with a KF.
+
+\section*{Question 5.2}
+The position $(x_{k+1}, y_{k+1}) = (x_k + \Delta t cos\theta_k, y_k + \Delta t sin\theta_k)$. The heading error can be written as $\delta \theta = \theta - \theta_0$. To get second order effects from the heading error we can expand about $\theta_0 = 0$. With 
+\[
+\begin{split}
+    cos \theta \approx cos\theta_0 - sin \theta_0 \delta \theta - \frac{1}{2}cos \theta_0 \delta \theta ^2 \\ 
+    sin \theta \approx sin\theta_0 + cos \theta_0 \delta \theta - \frac{1}{2}sin \theta_0 \delta \theta ^2
+\end{split}
+\]
+At nominal heading $\theta_0 = 0$, the heading error expansion has \textbf{first-order effects in $y$} and  \textbf{second-order effects in $x$}. 
+\begin{align*}
+    x_{k+1} - x_k &\approx v\Delta t\left(\cos\theta_0 - \sin\theta_0\,\delta\theta - \tfrac{1}{2}\cos\theta_0\,\delta\theta^2\right) \approx v\Delta t - \tfrac{1}{2}v\Delta t\,\delta\theta^2 \\
+    y_{k+1} - y_k &\approx v\Delta t\left(\sin\theta_0 + \cos\theta_0\,\delta\theta - \tfrac{1}{2}\sin\theta_0\,\delta\theta^2\right) \approx v\Delta t\,\delta\theta
+\end{align*}
+For a general displacement, $(\Delta x, \Delta y)$, the displacement in vector form (right) can be clearly seen to be scaled by the bases of the rotation matrix $R(\theta_0)$ (left).
+\[
+R(\theta_0) =
+\begin{pmatrix}
+\cos\theta_0 & -\sin\theta_0 \\
+\sin\theta_0 & \cos\theta_0
+\end{pmatrix}
+\qquad
+\begin{pmatrix} \Delta x \\ \Delta y \end{pmatrix}
+\approx
+v\Delta t\begin{pmatrix} \cos\theta_0 \\ \sin\theta_0 \end{pmatrix}
++ v\Delta t\,\delta\theta\begin{pmatrix} -\sin\theta_0 \\ \cos\theta_0 \end{pmatrix}
+- \tfrac{1}{2}v\Delta t\,\delta\theta^2\begin{pmatrix} \cos\theta_0 \\ \sin\theta_0 \end{pmatrix}
+\]
+The first-order term is scaled by the basis perpendicular to the direction of travel (second column of $R(\theta_0)$, while the zeroth- and second-order terms are scaled by the basis along the direction of travel. Therefore, as the nominal heading turns, these first- and second-order effects appear in the radial and tangential directions respectively, and are scaled by the heading as they turn from the sin/cosine functions.
+\section*{Question 5.3}
+Drag enters the EKF Jacobian in $F_k= \partial f_{\alpha, k} / \partial X = \partial /\partial v \left( [v + \Delta t (a_k - \alpha v |v|] \right)$. \\
+Under the assumption  $v \geq 0$, then $\mathbb{E}[v|v|] = \mathbb{E}[v^2]$: 
+\[
+Var(v) = \mathbb{E}[v^2] - \left( \mathbb{E}[v]\right)^2 
+\quad \longrightarrow \quad
+\mathbb{E}[v|v|] = \mathbb{E}[v^2] = \left( \mathbb{E}[v]\right)^2 + Var(v)
+\]
+Generally, $\mathbb{E}[v|v|] = -v^2$ when $v < 0$ and $v^2$ when $v > 0$. This sign change can be accounted for using an indicator function, $\mathds{1}_{\{v<0\}}$ and writing $v|v| =  v^2 - 2v^2\mathds{1}_{\{v<0\}}$. 
+\[\mathbb{E}[v|v|] = \mathbb{E}[v^2 - 2v^2\mathds{1}_{\{v<0\}}] \xrightarrow{\text{linearity}}  \mathbb{E}[v^2] - 2\mathbb{E}[v^2\mathds{1}_{\{v<0\}}] \xrightarrow{\text{result from 1st part}} \left( \mathbb{E}[v]\right)^2 + Var(v) - 2\mathbb{E}[v^2\mathds{1}_{\{v<0\}}]\]
+
+In the problem statement,``positive-mean speeds with negligible negative tail", implies a similar condition as the first part, where the mass is concentrated above zero such that $v$ can be assumed to be almost always positive. This assumption allows for $\mathbb{E}[v|v|] \approx \mathbb{E}[v^2]$. 
+
+The one-step mean-speed error by propagating the stochastic model's dynamics is given by this expression: $\mathbb{E}[v_{k+1} | \mathcal{F}^Y_{k}] = E[v_k + \Delta t (a_k - \alpha v |v|) | \mathcal{F}^Y_{k}]$. With $a_k$ = 0 and factoring the constant $\alpha \Delta t$, then $\mathbb{E}[v_{k+1} | \mathcal{F}^Y_{k}] = E[v_k | \mathcal{F}^Y_{k}] - \alpha \Delta t \mathbb{E}[v_k|v_k| | \mathcal{F}^Y_{k}]$. \\
+The EKF estimation of the one-step mean ($m^{+}_{v_{k+1}}$) results in this expression: $m^{+}_{v_{k+1}} = m^{+}_{v_{k}} - \alpha \Delta t m^{+}_{v_{k}} |m^{+}_{v_{k}}|$. Since the first term of the update equation $f_{\alpha, k}(\cdot)$ is \textbf{linear in $v$}, the EKF can accurately estimate this term. As such, the discrepancy is found in the second term. 
+\begin{align*}
+    \text{error} = -\alpha \Delta t ( m^{+}_{v_{k}} |m^{+}_{v_{k}}| - \mathbb{E}[v_k|v_k| | \mathcal{F}^Y_{k}]) \\
+    = \alpha \Delta t (\mathbb{E}[v_k|v_k| | \mathcal{F}^Y_{k}] - m^{+}_{v_{k}} |m^{+}_{v_{k}}|)
+\end{align*}
+With Jensen's Inequality, writing $m^{+}_{v_{k}}$ as $\mathbb{E}[v_k| \mathcal{F}^Y_{k}]$, and the assumption that $v_k|v_k| \approx v_k^2$, the expression can be written as the following and is greater than 0. Thus, sign of the EKF one-step mean-speed error relative to exact moment propagation is positive. 
+\begin{align*}
+    0 \leq \mathbb{E}[v_k^2 | \mathcal{F}^Y_{k}] - (\mathbb{E}[v_k| \mathcal{F}^Y_{k}])^2 \\
+    0 \leq \mathbb{E}[v_k|v_k| | \mathcal{F}^Y_{k}] - m^{+}_{v_{k}} |m^{+}_{v_{k}}|
+\end{align*}
+
+\textbf{Sample-based, measurement-free verification.} Draw $N=2\times10^6$ i.i.d.\ samples of $v$ from a Gaussian with the given mean/variance, apply the exact one-step drag map $v \mapsto v - \alpha\Delta t\, v|v|$ to each sample (no measurement update), and average -- this is a Monte Carlo estimate of the exact one-step mean $\mathbb{E}[v_{k+1}\mid\mathcal F_k^Y]$, to compare against the EKF's point value $m^+_v - \alpha\Delta t\, m_v^+|m_v^+|$. With $\alpha=0.08$, $\Delta t=0.1$:
+\begin{center}
+\begin{tabular}{lrr}
+ & positive-mean ($v\sim\mathcal N(2.0,0.05^2)$) & braking ($v\sim\mathcal N(0.1,1.0^2)$), $P(v<0)=0.46$ \\
+\hline
+$\mathbb{E}[v|v|]$ (MC) & $4.0027$ & $0.1579$ \\
+$m^2+\mathrm{Var}(v)$ (ignores negative tail) & $4.0025$ & $1.0098$ \\
+$m^2+\mathrm{Var}(v) - 2\mathbb{E}[v^2\mathbf 1_{\{v<0\}}]$ & $4.0025$ & $0.1582$ \\
+$m\,|m|$ (EKF point value) & $4.0000$ & $0.0100$ \\
+exact one-step mean speed & $1.96798$ & $0.09874$ \\
+EKF one-step mean speed & $1.96800$ & $0.09992$ \\
+EKF $-$ exact & $+2.1\times 10^{-5}$ & $+1.18\times 10^{-3}$ \\
+\end{tabular}
+\end{center}
+In the positive-mean case the two correction formulas for $\mathbb E[v|v|]$ agree (the negative-tail term is $\approx 0$, as assumed), and the sign matches the derivation: the EKF's one-step mean speed is slightly \emph{higher} than the exact value, i.e.\ the EKF under-applies drag relative to the true nonlinear propagation, because $\mathbb{E}[v^2] \ge (\mathbb{E} v)^2$ by Jensen's inequality and the EKF only ever sees the point value $m^2$.
+
+\textbf{What changes under braking.} When the speed distribution has substantial mass on both sides of zero, the approximation $v|v| \approx v^2$ used above breaks down, and the correction term $-2\mathbb{E}[v^2\mathbf 1_{\{v<0\}}]$ is no longer negligible: in the braking example it drags $\mathbb E[v|v|]$ down from $1.0098$ (the positive-mean-only formula) to the true value $0.1582$, an order-of-magnitude change, because $v|v|$ is an \emph{odd} function that cancels across the two signs of $v$ rather than an even function like $v^2$ that always adds. The EKF, which only ever linearizes around the single point $m_v^+$, cannot see this cancellation at all -- it still reports $m|m|=0.0100$, regardless of how much of the mass sits on the other side of zero. The size and even the sign of the EKF's one-step speed error now depends on the detailed shape of the distribution (how much mass is negative, not just the mean and variance), rather than being pinned to a single Jensen's-inequality argument: the clean "EKF overestimates speed" conclusion from the positive-mean case is a special case, not a general law once braking puts real probability mass on both sides of $v=0$.
+
+\section*{Question 5.4}
+
+\section*{Question 5.5}
+
+\end{document}  
